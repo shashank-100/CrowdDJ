@@ -115,6 +115,70 @@ let appInstance;
 let currentLocation = history.location;
 let routes = require('./routes').default;
 
+/**
+ * Parse API error response and extract user-friendly message
+ * @param {Response} response - The fetch response object
+ * @returns {Promise<string>} - User-friendly error message
+ */
+async function parseApiError(response) {
+  try {
+    const data = await response.json();
+    // Check for standard error shape with message property
+    if (data && data.message) {
+      return data.message;
+    }
+    // Fallback to status text if available
+    return response.statusText || `HTTP Error ${response.status}`;
+  } catch (e) {
+    // If JSON parsing fails, use status text
+    return response.statusText || `HTTP Error ${response.status}`;
+  }
+}
+
+/**
+ * Display error message to user in the UI
+ * @param {string} message - The error message to display
+ */
+function displayErrorMessage(message) {
+  const errorContainer = document.getElementById('error-message');
+  if (errorContainer) {
+    errorContainer.textContent = message;
+    errorContainer.style.display = 'block';
+  } else {
+    // Fallback: log to console if no error container exists
+    console.error('API Error:', message); // eslint-disable-line no-console
+  }
+}
+
+/**
+ * Wrapper for fetch calls to handle API errors gracefully
+ * @param {string} url - The URL to fetch
+ * @param {object} options - Fetch options
+ * @returns {Promise<Response>} - The response object
+ * @throws {Error} - If response is not ok
+ */
+async function fetchWithErrorHandling(url, options = {}) {
+  try {
+    const response = await fetch(url, options);
+    if (!response.ok) {
+      const errorMessage = await parseApiError(response);
+      displayErrorMessage(errorMessage);
+      const error = new Error(errorMessage);
+      error.response = response;
+      throw error;
+    }
+    return response;
+  } catch (error) {
+    // If it's a network error or parsing error, display a generic message
+    if (!error.response) {
+      const genericMessage = 'An error occurred while communicating with the server. Please try again.';
+      displayErrorMessage(genericMessage);
+      error.message = genericMessage;
+    }
+    throw error;
+  }
+}
+
 // Re-render the app when window.location changes
 async function onLocationChange(location) {
   // Remember the latest scroll position for the previous location
@@ -175,28 +239,4 @@ async function onLocationChange(location) {
   }
 }
 
-// Handle client-side navigation by using HTML5 History API
-// For more information visit https://github.com/mjackson/history#readme
-history.listen(onLocationChange);
-onLocationChange(currentLocation);
-
-// Enable Hot Module Replacement (HMR)
-if (module.hot) {
-  module.hot.accept('./routes', () => {
-    routes = require('./routes').default; // eslint-disable-line global-require
-
-    if (appInstance) {
-      try {
-        // Force-update the whole tree, including components that refuse to update
-        deepForceUpdate(appInstance);
-      } catch (error) {
-        appInstance = null;
-        document.title = `Hot Update Error: ${error.message}`;
-        ReactDOM.render(<ErrorReporter error={error} />, container);
-        return;
-      }
-    }
-
-    onLocationChange(currentLocation);
-  });
-}
+// Handle clie
